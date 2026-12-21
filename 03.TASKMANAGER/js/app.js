@@ -480,6 +480,11 @@ document.addEventListener('tareas:cambiadas', event => {
     console.log('Detalles:', event.detail);
     console.log('Total de tareas:', event.detail.total);
     console.log('Tareas no completadas:', event.detail.noCompletadas);
+
+    // Actualizamos también las estadísticas visibles en el DOM (#estadisticas).
+    $('#estadisticas').textContent =
+        `Total: ${event.detail.total} - ` +
+        `Sin completar: ${event.detail.noCompletadas}`;
 });
 
 
@@ -560,11 +565,11 @@ function renderizar() {
 
         // 7.7. CREAR EL TÍTULO
         // ----------------------------------------------------
-        // Creamos un encabezado h4 y establecemos su texto con textContent (sin interpretarlo como HTML)[cite: 1].
+        // Creamos un encabezado h4 y establecemos su texto con textContent (sin interpretarlo como HTML).
         const titulo = document.createElement('h4');
         titulo.textContent = tarea.titulo;
 
-        // append() inserta el elemento titulo dentro de la tarjeta: <article class="tarea"><h4>...</h4></article>[cite: 1]
+        // append() inserta el elemento titulo dentro de la tarjeta: <article class="tarea"><h4>...</h4></article>
         tarjeta.append(titulo);
 
         // 7.8. MOSTRAR LA PRIORIDAD
@@ -1011,6 +1016,324 @@ document.addEventListener('keydown', event => {
         return;
     }
 });
+
+
+// ============================================================
+// 11.12. EVENTOS DEL CAMPO TÍTULO Y REINICIO DEL FORMULARIO
+// ============================================================
+
+// Actualiza el contador de caracteres en tiempo real mientras el usuario escribe.
+$('#titulo').addEventListener('input', event => {
+    $('#contador').textContent =
+        event.target.value.length + '/80';
+});
+
+// Restablece el contador de caracteres cuando se reinicia el formulario.
+$('#formulario').addEventListener('reset', () => {
+    $('#contador').textContent = '0/80';
+});
+
+// Muestra una indicación al enfocar el campo del título.
+$('#titulo').addEventListener('focus', () => {
+    avisar('Escribe un título y pulsa añadir');
+});
+
+// Valida si el campo ha quedado vacío al perder el foco.
+$('#titulo').addEventListener('blur', () => {
+    if (!$('#titulo').value.trim()) {
+        avisar('No puedes dejar el título vacío');
+    } else {
+        avisar('');
+    }
+});
+
+
+/*-------------------------------------------------------------------------
+| UTILIDAD REAL DE LA FUNCIÓN registrar(etiqueta) (SECCIÓN 11.13)
+|--------------------------------------------------------------------------
+| Conviene separar su utilidad en dos planos: en TaskFlow es una herramienta
+| de aprendizaje y depuración; como técnica de JavaScript, es un patrón muy
+| real para reutilizar listeners sin repetir código.
+
+| 1. UTILIDAD DENTRO DE TASKFLOW (PRÁCTICA / DIDÁCTICA):
+|    - Para gestionar tareas (crear, mover, filtrar o eliminar), 
+|      registrar no cumple ninguna función: si eliminas todo este bloque 
+|      (bucle y #limpiar-log incluidos), el tablero sigue funcionando igual.
+|    - Su propósito es servir como visor de cómo viaja un evento 'click' por
+|      el DOM al pulsar en #exterior, #interior u #objetivo, de manera que 
+|      cada llamada crea un <li> y lo inserta al principio de #registro con 
+|      cuatro datos:
+|        * etiqueta: qué elemento y tipo de listener saltó (ej. 'exterior
+|          Captura' o 'interior Burbujeo').
+|        * event.eventPhase: fase del evento (1 captura, 2 objetivo,
+|          3 burbujeo).
+|        * event.target.id: elemento DONDE SE HIZO CLIC.
+|        * event.currentTarget.id: dueño del listener en ejecución (ELEMENTO 
+|          QUE ESTÁ ESCUCHANDO). 
+|    - Si #objetivo está anidado dentro de #interior y este en #exterior, un
+|      clic en #objetivo dispara 6 llamadas en este orden:
+|        1º exterior Captura  (fase 1, de fuera hacia dentro "el abuelo escucha primero")
+|        2º interior Captura  (fase 1, de fuera hacia dentro "el padre escucha después")
+|        3º objetivo Captura  (fase 2, el objetivo detecta el clic y ejecuta su listener)
+|        4º objetivo Burbujeo (fase 2, el objetivo envía el evento (target y currentTarget) hacia arriba )
+|        5º interior Burbujeo (fase 3, hacia arriba)
+|        6º exterior Burbujeo (fase 3, hacia arriba)
+|    - Como usa prepend(li) en lugar de append(li), la lista #registro los
+|      muestra al revés: el último en ejecutarse aparece arriba del todo.
+|
+| 2. UTILIDAD TÉCNICA (POR QUÉ DEVUELVE OTRA FUNCIÓN):
+|    - addEventListener() necesita recibir una función, no ejecutarla ya.
+|    - Aunque registrar(id + ' Captura') lleva paréntesis y se ejecuta al
+|      instante dentro del bucle, NO crea ningún <li> en ese momento: actúa
+|      como una fábrica de funciones (closure o clausura).
+|    - Recibe 'etiqueta', fabrica una función nueva (event => { ... }) que
+|      guarda en memoria ese texto y la entrega a addEventListener().
+|    - Cuando ocurre el clic más adelante, el navegador llama a esa función
+|      pasándole el objeto 'event', y ella junta 'event' con la 'etiqueta'
+|      que recordó.
+|    - Sin registrar(), habría que repetir el bloque que crea el <li> en los
+|      seis addEventListener() o envolverlos manualmente en funciones flecha.
+| 3. UTILIDAD EN PROYECTOS REALES:
+|    - Depurar problemas de eventos: detectar un stopPropagation() perdido,
+|      un elemento superpuesto o un listener en captura viendo el orden real
+|      y los nodos por los que pasa el evento.
+|    - Parametrizar listeners reutilizables: crear funciones fábrica según
+|      configuración (ej. registrarMetrica('boton_compra') o
+|      crearManejadorPanel('configuracion')) listas para addEventListener().
+|    - Es el mismo principio de orden superior usado en app.js con
+|      debounce(fn, ms) y throttle(fn, ms): recibir parámetros y devolver la
+|      función definitiva que escuchará el evento. */
+
+// ============================================================
+// 11.13. REGISTRO DE PROPAGACIÓN DE EVENTOS (CAPTURA Y BURBUJEO)
+// ============================================================
+
+// Devuelve un manejador que añade al inicio de #registro los datos de la fase del evento.
+function registrar(etiqueta) {
+    return event => {
+        const li = document.createElement('li');
+
+        li.textContent = `${etiqueta} | ` +
+            `fase=${event.eventPhase} | ` +
+            `target=${event.target.id} | ` +
+            `currentTarget=${event.currentTarget.id}`;
+
+        $('#registro').prepend(li);
+    };
+}
+
+// Registra listeners en fase de captura y de burbujeo en los elementos anidados de prueba.
+for (const id of ['exterior', 'interior', 'objetivo']) {
+    const elemento = $('#' + id);
+
+    elemento.addEventListener(
+        'click',
+        registrar(id + ' Captura'),
+        { capture: true }
+    );
+
+    elemento.addEventListener(
+        'click',
+        registrar(id + ' Burbujeo')
+    );
+}
+
+// Vacía la lista de eventos registrados al pulsar el botón de limpiar.
+$('#limpiar-log').addEventListener('click', () => {
+    $('#registro').replaceChildren();
+});
+
+
+// ============================================================
+// 11.14. SEGUIMIENTO DEL PUNTERO CON ABORTCONTROLLER Y THROTTLE
+// ============================================================
+
+/*-------------------------------------------------------------------------
+| EXPLICACIÓN — DE LA IDEA GENERAL AL DETALLE
+|--------------------------------------------------------------------------
+|
+| 1. LA IDEA GENERAL (¿QUÉ HACE TODO ESTE BLOQUE?)
+|
+|    - Monta un rastreador de puntero con un interruptor de encendido y
+|      apagado: al pulsar #activar muestra en #puntero qué tipo de puntero
+|      se mueve y sus coordenadas; al pulsar #desactivar lo apaga y libera
+|      el listener para no dejar trabajo corriendo de fondo.
+|
+|    - Todo gira en torno a dos piezas trabajando en equipo:
+|        * AbortController: un mando a distancia para desconectar el evento.
+|        * throttle: un limitador de velocidad para no saturar al navegador.
+|
+| 2. LAS PIEZAS SUELTAS (VOCABULARIO)
+|
+|    A) Sistema de apagado (seguimiento, AbortController, signal, abort):
+|       - Son las cuatro piezas del mismo mando a distancia
+|         de un solo uso que usamos para quitar un listener:
+|           * AbortController (new AbortController()): es el mando que trae
+|             JavaScript de fábrica para poder cancelar algo más adelante.
+|           * signal (seguimiento.signal): el cable o receptor del mando.
+|             (Al pasar { signal: seguimiento.signal } al addEventListener(),   !!!!!!!!!!!
+|             se enchufa el listener 'pointermove' a ese mando).                !!!!!!!!!!!
+|           * abort() (seguimiento.abort()): pulsar el botón rojo de apagar.
+|             Envía la señal de cancelación por .signal y el navegador
+|             elimina al instante el listener enchufado.
+|           * seguimiento: NO es una palabra mágica de JavaScript; es una
+|             variable propia (let seguimiento = null; en la sección 2), 
+|             tiene un doble papel:
+|               1) Guarda el mando para que desactivarSeguimiento() pueda
+|                  encontrarlo después y pulsar .abort().
+|               2) Sirve de indicador: si vale null está apagado; si guarda
+|                  un AbortController está encendido.
+|       - ¿Por qué esto y no removeEventListener()? Porque para quitar un
+|         listener con removeEventListener() tendrías que pasarle la misma
+|         función exacta. Como aquí la función se crea al vuelo
+|         con throttle(...), usar signal + abort() evita guardarla aparte
+|         (y si varios listeners compartieran la misma signal, un solo
+|         abort() los desconectaría todos a la vez).
+|
+|    B) ¿Qué es event.preventDefault() y qué pinta passive: true?
+|       - Muchos eventos tienen un comportamiento automático de fábrica:
+|         un <form> recarga la página, un enlace <a> navega, la tecla '/'
+|         escribe la barra y girar la rueda o arrastrar el dedo hace scroll.
+|       - event.preventDefault() le dice al navegador: "cancela lo que ibas
+|         a hacer automáticamente; ya me encargo yo con JavaScript" (como
+|         ya hemos visto en el submit del formulario en la sección 8 o en la
+|         tecla '/' de la sección 11.11).
+|       - Al poner passive: true se le promete al navegador que dentro de
+|         'pointermove' NO va a llamarse a event.preventDefault(). Así puede
+|         mover la pantalla con fluidez sin pararse a esperar a nuestro código.
+|
+|    C) ¿Qué hace $('#puntero').textContent?
+|       - Es el mismo patrón que avisar() ($('#mensaje').textContent = texto):
+|           * $: función atajo de la sección 1 para document.querySelector.
+|           * ('#puntero'): selector CSS que busca la etiqueta id="puntero".
+|             (Se usan comillas simples porque no lleva variables ${...}
+|             dentro, aunque los backticks también funcionarían).
+|           * .textContent: lee o cambia el texto plano visible dentro de
+|             esa etiqueta, sin interpretarlo como HTML (a diferencia de
+|             innerHTML).
+|       - Ejemplo: $('#puntero').textContent = 'Seguimiento desactivado';
+|         busca #puntero y cambia su texto visible a esa frase.
+
+|    D) ¿Qué hace throttle(..., 200)?
+|       - 'pointermove' suele dispararse decenas o cientos de veces por
+|         segundo. throttle envuelve la función con un temporizador basado
+|         en 'ultimo' (guardado por closure, empieza en 0): deja pasar el
+|         primer movimiento y descarta los siguientes hasta que transcurren
+|         al menos 200 ms (como máximo unas 5 actualizaciones por segundo).
+|       - Detalle práctico: como esta versión de throttle no programa un
+|         último aviso con setTimeout, si el cursor se para a mitad de una
+|         ventana de 200 ms, #puntero conservará la última coordenada que
+|         superó el filtro y no el píxel exacto donde se detuvo.
+
+| 3. RECORRIDO PASO A PASO — ENCENDER EL SEGUIMIENTO (#activar)
+
+|    - if (seguimiento) { return; }
+|      Si seguimiento ya guarda un AbortController (no es null), da
+|      verdadero (truthy) y sale para no duplicar listeners 'pointermove'.
+|    - seguimiento = new AbortController();
+|      Crea un mando nuevo en cada encendido. Es obligatorio porque un
+|      AbortController ya abortado queda inutilizado para siempre.
+|    - document.addEventListener('pointermove', throttle(...), { ... });
+|      Escucha el evento unificado para ratón, lápiz o dedo en cualquier
+|      punto del documento:
+|        * event.pointerType: dispositivo usado (suele ser 'mouse', 'pen'
+|          o 'touch').
+|        * event.clientX / event.clientY: coordenadas respecto al área
+|          visible de la ventana (viewport), no al documento con scroll.
+|        * signal: seguimiento.signal -> conecta el cable de apagado.
+|        * passive: true -> mejora la fluidez prometiendo no cancelar nada.
+|    - $('#activar').disabled = true; / $('#desactivar').disabled = false;
+|      Bloquea el botón de activar y habilita el de desactivar para que la
+|      interfaz refleje el estado real.
+
+| 4. RECORRIDO PASO A PASO — APAGAR (desactivarSeguimiento y #desactivar)
+|    - if (!seguimiento) { return; }
+|      Guarda inversa: si ya estaba en null (apagado), sale para evitar
+|      el error de intentar llamar a null.abort().
+|    - seguimiento.abort();
+|      Pulsa el botón rojo y desconecta 'pointermove' de document al momento.
+|    - seguimiento = null;
+|      Descarta el mando gastado (para que el recolector de basura libere
+|      memoria) y deja la variable vacía otra vez para poder volver a
+|      encender el seguimiento en el futuro.
+|    - $('#puntero').textContent = 'Seguimiento desactivado';
+|      Actualiza el texto visible en pantalla.
+|    - $('#activar').disabled = false; / $('#desactivar').disabled = true;
+|      Invierte de nuevo los botones a su estado inicial.
+|    - $('#desactivar').addEventListener('click', desactivarSeguimiento);
+|      Se pasa la función SIN paréntesis (igual que renderizar en la
+|      sección 10) para entregar su referencia y no ejecutarla al cargar.
+
+| 5. EJEMPLO REAL DE PRINCIPIO A FIN
+|    1) Al abrir la web: seguimiento vale null (apagado).
+|    2) Clic en #activar: if (seguimiento) es falso -> crea un
+|       AbortController nuevo -> lo guarda en seguimiento -> enchufa
+|       'pointermove' (frenado a 200 ms) a seguimiento.signal -> cambia el
+|       estado disabled de los botones.
+|    3) Segundo clic accidental en #activar: seguimiento ya NO es null ->
+|       el return frena en seco y evita duplicados.
+|    4) Clic en #desactivar: llama a seguimiento.abort() (desconecta el
+|       listener) -> vuelve seguimiento a null -> escribe 'Seguimiento
+|       desactivado' en #puntero -> reactiva #activar y desactiva
+|       #desactivar -> todo queda listo para repetir el ciclo. */
+
+// Activa el seguimiento del puntero usando AbortController para poder cancelarlo luego.
+$('#activar').addEventListener('click', () => {
+    if (seguimiento) {
+        return;
+    }
+
+    seguimiento = new AbortController();
+
+    document.addEventListener(
+        'pointermove',
+        throttle(event => {
+            $('#puntero').textContent = `Puntero: ${event.pointerType}` +
+                ` x: ${event.clientX}` +
+                ` y: ${event.clientY}`;
+        }, 200),
+        {
+            signal: seguimiento.signal,
+            passive: true
+        }
+    );
+
+    $('#activar').disabled = true;
+    $('#desactivar').disabled = false;
+});
+
+// Cancela el listener de pointermove mediante seguimiento.abort() y actualiza los botones.
+function desactivarSeguimiento() {
+    if (!seguimiento) {
+        return;
+    }
+
+    seguimiento.abort();
+    seguimiento = null;
+
+    $('#puntero').textContent = 'Seguimiento desactivado';
+
+    $('#activar').disabled = false;
+    $('#desactivar').disabled = true;
+}
+
+$('#desactivar').addEventListener(
+    'click',
+    desactivarSeguimiento
+);
+
+
+// ============================================================
+// 11.15. EVENTOS DE VENTANA (RESIZE) Y MEDIA QUERY
+// ============================================================
+
+// Muestra el ancho actual de la ventana cada vez que cambia su tamaño.
+window.addEventListener('resize', () => {
+    $('#pantalla').textContent = 'Ancho de ventana: ' + window.innerWidth + 'px';
+});
+
+// Consulta de medios preparada para detectar pantallas de hasta 760px de ancho.
+const mediaQuery = window.matchMedia('(max-width: 760px)');
 
 
 // ============================================================
