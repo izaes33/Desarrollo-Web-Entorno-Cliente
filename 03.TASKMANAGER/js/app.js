@@ -1327,13 +1327,83 @@ $('#desactivar').addEventListener(
 // 11.15. EVENTOS DE VENTANA (RESIZE) Y MEDIA QUERY
 // ============================================================
 
+/*-------------------------------------------------------------------------
+| Este bloque recoge dos formas distintas de vigilar el tamaño de la
+| ventana en JavaScript: 
+|    - actualizar un texto cada vez que cambia el ancho
+|      en píxeles ('resize') y 
+|    - dejar preparada una consulta al estilo CSS
+|      ('matchMedia') para detectar si la pantalla mide 760px o menos. */
+
+/* 1. EL LISTENER DE 'resize' (window.addEventListener('resize', ...)):
+|    - window: objeto que representa la ventana completa del navegador
+|      (el marco visible), a diferencia de document (el HTML interior).
+|      Los eventos de cambio de tamaño y dimensiones viven en window.
+|    - .addEventListener('resize', ...): escucha 'resize', que se dispara
+|      cada vez que cambia el ancho o el alto (arrastrar el borde,
+|      maximizar, girar el móvil o abrir DevTools acopladas a un lado).
+|    - () => { ... }: función flecha sin parámetros que solo se ejecuta al
+|      saltar 'resize'. No necesita 'event' porque lee el ancho directo
+|      de window.innerWidth.
+|    - $('#pantalla'): atajo $ (equivale a document.querySelector) para
+|      localizar el elemento HTML con id="pantalla".
+|    - .textContent = ...: cambia el texto plano visible dentro de
+|      #pantalla sin interpretar etiquetas HTML.
+|    - 'Ancho de ventana: ' + window.innerWidth + 'px': concatena tres
+|      partes en una sola cadena:
+|        * 'Ancho de ventana: ': texto fijo.
+|        * window.innerWidth: número con el ancho interior del área
+|          visible (viewport) en píxeles CSS (sin bordes ni barras del
+|          navegador, aunque suele incluir la barra de scroll vertical si
+|          aparece).
+|        * 'px': unidad al final, porque innerWidth solo entrega el
+|          número (ej. 1024 pasa a 'Ancho de ventana: 1024px').
+|    - Dos detalles prácticos:
+|        * No se ejecuta al cargar la página: solo corre cuando cambia el
+|          tamaño. Hasta entonces, #pantalla queda vacío (o con el texto
+|          inicial del HTML).
+|        * Se dispara decenas de veces por segundo al arrastrar el borde:
+|          para una línea de texto apenas se nota, pero con tareas más
+|          pesadas convendría envolverlo en throttle o debounce. */
+
 // Muestra el ancho actual de la ventana cada vez que cambia su tamaño.
 window.addEventListener('resize', () => {
     $('#pantalla').textContent = 'Ancho de ventana: ' + window.innerWidth + 'px';
 });
 
+/* 2. LA CONSULTA matchMedia (const mediaQuery = window.matchMedia(...)):
+|    - Es el equivalente en JavaScript a escribir @media (max-width: 760px)
+|      en CSS.
+|    - window.matchMedia(...): método nativo que evalúa una media query
+|      de CSS desde JavaScript.
+|    - '(max-width: 760px)': condición que comprueba si el ancho del
+|      viewport es menor o igual que 760px (típico para distinguir vista
+|      móvil/tablet frente a escritorio).
+|    - const mediaQuery: NO guarda un simple true o false, sino un objeto
+|      MediaQueryList cuyas propiedades y método más habituales son:
+|        * mediaQuery.matches: booleano (true si ahora mide 760px o
+|          menos; false si mide más).
+|        * mediaQuery.media: texto de la consulta ('(max-width: 760px)').
+|        * mediaQuery.addEventListener('change', event => { ... }):
+|          permite escuchar el momento exacto en que se cruza el límite
+|          de 760px (event.matches indica si entró o salió del rango).
+|    - Ojo: tal como está escrita, esta línea solo prepara y guarda el
+|      objeto en memoria; no modifica el DOM ni escucha cambios hasta que
+|      consultes mediaQuery.matches o añadas un listener 'change'. */
 // Consulta de medios preparada para detectar pantallas de hasta 760px de ancho.
 const mediaQuery = window.matchMedia('(max-width: 760px)');
+
+/* 
+|   3. DIFERENCIA PRÁCTICA ENTRE 'resize' Y matchMedia:
+|    - window + 'resize': vigila cualquier cambio de tamaño, avisa
+|      continuamente en cada pequeño ajuste y encaja mejor para mostrar
+|      el ancho exacto o recalcular medidas.
+|    - window.matchMedia(...): vigila una regla CSS concreta (<= 760px),
+|      con 'change' avisa solo al cruzar el umbral y encaja mejor para
+|      activar o desactivar comportamientos entre móvil y escritorio. */
+
+
+
 
 
 // ============================================================
